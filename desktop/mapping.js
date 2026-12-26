@@ -301,35 +301,3 @@ async function refreshProfiles() {
 
 window.refreshProfiles = refreshProfiles;
 module.exports = { init };
-
-How to use it:
-
-1. Click Game mode. The mouse locks to the video. Press Escape to go back to desktop mode.
-2. Click Edit key map. Drag the circles over the phone game’s on screen buttons. Double click a button circle, then press the key you want for it.
-3. Click Edit key map again to finish, then Save profile and name it after the game.
-4. Next time, pick that profile from the list and click Game mode.
-
-Building for Windows, Linux and macOS
-
-The laptop app is one code base. A tool called electron-builder packs it into an installer for each system. Install it with npm install --save-dev electron-builder.
-
-Add this to package.json:
-
-{
-  "name": "all-dex",
-  "version": "0.1.0",
-  "main": "main.js",
-  "scripts": {
-    "start": "electron .",
-    "build:win": "electron-builder --win",
-    "build:linux": "electron-builder --linux",
-    "build:mac": "electron-builder --mac"
-  },
-  "build": {
-    "appId": "org.alldex.app",
-    "productName": "All DeX",
-    "files": ["**/*"],
-    "win": { "target": "nsis" },
-    "linux": { "target": ["AppImage", "deb"], "category": "Utility" },
-    "mac": { "target": "dmg", "category": "public.app-category.utilities" }
-  }
