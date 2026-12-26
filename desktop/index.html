@@ -1,157 +1,49 @@
-  }
-  const len = Math.hypot(dx, dy);
-  const x = j.x + (dx / len) * j.radius;
-  const y = j.y + (dy / len) * j.radius;
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>All DeX</title>
+  <style>
+    body { margin: 0; background: #111; color: #eee; font-family: sans-serif; }
+    #pair { text-align: center; margin-top: 20vh; }
+    #pair input { font-size: 32px; width: 280px; text-align: center; letter-spacing: 6px; }
+    #pair button { font-size: 20px; margin-top: 16px; padding: 8px 24px; }
+    #stage { display: none; position: relative; }
+    #video { height: 90vh; display: block; margin: 0 auto; background: #000; }
+    #overlay { position: absolute; inset: 0; pointer-events: none; }
+    .key { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px;
+           border-radius: 50%; background: rgba(255,255,255,0.25); border: 2px solid #fff;
+           display: flex; align-items: center; justify-content: center;
+           pointer-events: auto; cursor: move; }
+    #bar { text-align: center; padding: 6px; }
+    #bar button { margin: 0 4px; }
+  </style>
+</head>
+<body>
+  <div id="pair">
+    <h2>Enter the 8 digit code shown on your phone</h2>
+    <input id="code" maxlength="8" inputmode="numeric" />
+    <br /><button id="join">Connect</button>
+    <p id="status"></p>
+  </div>
 
-  if (!joystickActive) {
-    send({ action: 'down', id: FINGER.JOYSTICK, x: j.x, y: j.y });
-    joystickActive = true;
-  }
-  send({ action: 'move', id: FINGER.JOYSTICK, x, y });
-}
+  <div id="stage">
+    <div id="bar">
+      <button id="modeDesktop">Desktop mode</button>
+      <button id="modeGame">Game mode</button>
+      <button id="editMap">Edit key map</button>
+      <select id="profileSelect"></select>
+      <button id="saveMap">Save profile</button>
+      <button id="back">Back</button>
+      <button id="home">Home</button>
+      <button id="recents">Recents</button>
+    </div>
+    <div style="position: relative; display: inline-block; left: 50%; transform: translateX(-50%);">
+      <video id="video" autoplay playsinline muted></video>
+      <div id="overlay"></div>
+    </div>
+  </div>
 
-// ---------- camera ----------
-
-let cameraActive = false;
-let camX = 0, camY = 0;
-let cameraTimer = null;
-
-function moveCamera(mx, my) {
-  const c = profile.camera;
-  if (!cameraActive) {
-    camX = c.x; camY = c.y;
-    send({ action: 'down', id: FINGER.CAMERA, x: camX, y: camY });
-    cameraActive = true;
-  }
-  const scale = 0.0006 * c.sensitivity;
-  camX = Math.min(0.98, Math.max(0.02, camX + mx * scale));
-  camY = Math.min(0.98, Math.max(0.02, camY + my * scale));
-  send({ action: 'move', id: FINGER.CAMERA, x: camX, y: camY });
-
-  // Lift the finger shortly after the mouse stops, then start again from the center.
-  clearTimeout(cameraTimer);
-  cameraTimer = setTimeout(() => {
-    send({ action: 'up', id: FINGER.CAMERA });
-    cameraActive = false;
-  }, 120);
-}
-
-// ---------- editing the layout ----------
-
-function toggleEdit() {
-  editing = !editing;
-  if (editing) {
-    if (document.pointerLockElement) document.exitPointerLock();
-    renderOverlay();
-  } else {
-    renderOverlay();
-    if (mode === 'game') video.requestPointerLock();
-  }
-}
-
-function renderOverlay() {
-  overlay.innerHTML = '';
-  if (mode !== 'game') return;
-
-  addCircle('Stick', profile.joystick, null, 0.10);
-  addCircle('Look', profile.camera, null, 0.10);
-  profile.buttons.forEach(b => addCircle(b.label + ' (' + b.key.replace('Key', '') + ')', b, b, 0.06));
-}
-
-function addCircle(text, pos, button, size) {
-  const el = document.createElement('div');
-  el.className = 'key';
-  el.textContent = text;
-  el.style.fontSize = '10px';
-  el.style.left = pos.x * 100 + '%';
-  el.style.top = pos.y * 100 + '%';
-  el.style.pointerEvents = editing ? 'auto' : 'none';
-
-  if (editing) {
-    el.onmousedown = (ev) => {
-      ev.stopPropagation();
-      const move = (e) => {
-        const p = relPos(e);
-        pos.x = p.x; pos.y = p.y;
-        el.style.left = p.x * 100 + '%';
-        el.style.top = p.y * 100 + '%';
-      };
-      const up = () => {
-        window.removeEventListener('mousemove', move);
-        window.removeEventListener('mouseup', up);
-      };
-      window.addEventListener('mousemove', move);
-      window.addEventListener('mouseup', up);
-    };
-    // Click a button circle while editing, then press a key to assign it.
-    if (button) {
-      el.ondblclick = () => {
-        const once = (e) => {
-          button.key = e.code;
-          window.removeEventListener('keydown', once, true);
-          renderOverlay();
-        };
-        window.addEventListener('keydown', once, true);
-      };
-    }
-  }
-  overlay.appendChild(el);
-}
-
-// ---------- profiles, one per game ----------
-
-async function saveProfile() {
-  const name = prompt('Profile name (for example the game name):');
-  if (!name) return;
-  await ipcRenderer.invoke('save-profile', name, profile);
-  await refreshProfiles();
-  document.getElementById('profileSelect').value = name;
-}
-
-async function loadProfile(name) {
-  const data = await ipcRenderer.invoke('load-profile', name);
-  profile = data || defaultProfile();
-  renderOverlay();
-}
-
-async function refreshProfiles() {
-  const names = await ipcRenderer.invoke('list-profiles');
-  const sel = document.getElementById('profileSelect');
-  sel.innerHTML = '<option value="">Default</option>' +
-    names.map(n => '<option>' + n + '</option>').join('');
-}
-
-window.refreshProfiles = refreshProfiles;
-module.exports = { init };
-
-How to use it:
-
-1. Click Game mode. The mouse locks to the video. Press Escape to go back to desktop mode.
-2. Click Edit key map. Drag the circles over the phone game’s on screen buttons. Double click a button circle, then press the key you want for it.
-3. Click Edit key map again to finish, then Save profile and name it after the game.
-4. Next time, pick that profile from the list and click Game mode.
-
-Building for Windows, Linux and macOS
-
-The laptop app is one code base. A tool called electron-builder packs it into an installer for each system. Install it with npm install --save-dev electron-builder.
-
-Add this to package.json:
-
-{
-  "name": "all-dex",
-  "version": "0.1.0",
-  "main": "main.js",
-  "scripts": {
-    "start": "electron .",
-    "build:win": "electron-builder --win",
-    "build:linux": "electron-builder --linux",
-    "build:mac": "electron-builder --mac"
-  },
-  "build": {
-    "appId": "org.alldex.app",
-    "productName": "All DeX",
-    "files": ["**/*"],
-    "win": { "target": "nsis" },
-    "linux": { "target": ["AppImage", "deb"], "category": "Utility" },
-    "mac": { "target": "dmg", "category": "public.app-category.utilities" }
-  }
+  <script src="renderer.js"></script>
+</body>
+</html>
